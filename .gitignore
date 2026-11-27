@@ -1,0 +1,29 @@
+# Virtual environments & uv
+/.venv/
+/venv/
+
+# Ephemeral build artifacts (specs/Dockerfiles live in /packaging)
+/build/
+/dist/
+*.egg-info/
+*.egg
+
+# Python caches
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Testing, linting & typing caches
+/.pytest_cache/
+/.mypy_cache/
+/.ruff_cache/
+/.coverage
+/coverage.xml
+/htmlcov/
+
+# Local runtime & OS artifacts
+/data/
+*.log
+*.bak
+.DS_Store
+Thumbs.db

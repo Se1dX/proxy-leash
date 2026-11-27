@@ -1,0 +1,97 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "proxy-leash"
+version = "0.1.0"
+description = "Cross-platform Zero-Trust proxy enforcer, kernel-level kill-switch, and 24/7 watchdog."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+keywords = ["security", "proxy", "firewall", "kill-switch", "watchdog", "zero-trust"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: System Administrators",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Security",
+  "Topic :: System :: Networking :: Firewalls",
+]
+dependencies = [
+  "httpx[socks]>=0.28.0",
+  "psutil>=6.1.0",
+  "rich>=13.9.0",
+  "customtkinter>=5.2.2; sys_platform == 'win32'",
+  "pywin32>=308; sys_platform == 'win32'",
+]
+
+[dependency-groups]
+dev = [
+  "mypy>=1.13.0",
+  "pre-commit>=4.0.0",
+  "pyinstaller>=6.11.0",
+  "pytest>=8.3.0",
+  "pytest-cov>=6.0.0",
+  "pytest-mock>=3.14.0",
+  "ruff>=0.8.0",
+  "types-psutil>=6.1.0",
+]
+
+[project.scripts]
+proxy-leash = "proxy_leash.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/proxy_leash"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+  "E",    # pycodestyle errors
+  "W",    # pycodestyle warnings
+  "F",    # pyflakes
+  "I",    # isort
+  "N",    # pep8-naming
+  "UP",   # pyupgrade
+  "B",    # flake8-bugbear
+  "S",    # flake8-bandit (security)
+  "SIM",  # flake8-simplify
+  "PT",   # flake8-pytest-style
+  "TC",   # flake8-type-checking
+  "RUF",  # ruff-specific rules
+]
+ignore = [
+  "S603", # subprocess without shell=True is expected in platform drivers
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --cov=proxy_leash --cov-report=term-missing"
+
+[tool.coverage.run]
+branch = true
+source = ["proxy_leash"]
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
