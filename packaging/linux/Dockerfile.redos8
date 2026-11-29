@@ -1,7 +1,7 @@
 # Reproducible single-binary builder targeting RHEL 8 / RED OS 8 compatible glibc.
 FROM rockylinux:8
 
-RUN dnf install -y python3.12 python3.12-pip binutils gcc && dnf clean all
+RUN dnf install -y python3.12 python3.12-devel python3.12-pip binutils gcc && dnf clean all
 RUN pip3.12 install --no-cache-dir uv
 
 WORKDIR /workspace
