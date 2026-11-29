@@ -47,7 +47,7 @@ def render_firewall_service_unit(binary_path: Path) -> str:
         "[Service]\n"
         "Type=oneshot\n"
         "RemainAfterExit=yes\n"
-        f"ExecStart={binary_path} --internal-apply-firewall\n"
+        f"ExecStart={binary_path.as_posix()} --internal-apply-firewall\n"
         "\n"
         "[Install]\n"
         "WantedBy=multi-user.target\n"
@@ -61,7 +61,7 @@ def render_heal_path_unit(desktop_file: Path = LINUX_CLAUDE_DESKTOP_FILE) -> str
         "Description=Watch Claude Desktop .desktop entry for package updates\n"
         "\n"
         "[Path]\n"
-        f"PathChanged={desktop_file}\n"
+        f"PathChanged={desktop_file.as_posix()}\n"
         f"Unit={HEAL_SERVICE_NAME}\n"
         "\n"
         "[Install]\n"
@@ -77,7 +77,7 @@ def render_heal_service_unit(binary_path: Path) -> str:
         "\n"
         "[Service]\n"
         "Type=oneshot\n"
-        f"ExecStart={binary_path} --internal-heal\n"
+        f"ExecStart={binary_path.as_posix()} --internal-heal\n"
     )
 
 
@@ -88,7 +88,7 @@ def render_watchdog_autostart_desktop(binary_path: Path) -> str:
         "Type=Application\n"
         "Name=Proxy Leash Watchdog\n"
         "Comment=24/7 Zero-Trust proxy tunnel and Geo-Fencing monitor\n"
-        f"Exec={binary_path} --internal-watchdog\n"
+        f"Exec={binary_path.as_posix()} --internal-watchdog\n"
         "Terminal=false\n"
         "Hidden=false\n"
         "X-GNOME-Autostart-enabled=true\n"

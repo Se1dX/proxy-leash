@@ -48,7 +48,7 @@ def render_desktop_launcher_script(binary_path: Path, *, group: str = LINUX_PROX
         '  export XDG_CURRENT_DESKTOP="$5"\n'
         "  export GTK_USE_PORTAL=1\n"
         "  shift 5\n"
-        f'  exec "{binary_path}" --internal-launch-desktop "$@"\n'
+        f'  exec "{binary_path.as_posix()}" --internal-launch-desktop "$@"\n'
         "' _ \\\n"
         '  "${DISPLAY:-}" \\\n'
         '  "${WAYLAND_DISPLAY:-}" \\\n'
@@ -68,8 +68,8 @@ def render_vscode_wrapper_script(binary_path: Path, *, group: str = LINUX_PROXY_
     return (
         "#!/bin/sh\n"
         "set -eu\n"
-        f'if [ -x "{binary_path}" ]; then\n'
-        f'  "{binary_path}" --internal-watchdog >/dev/null 2>&1 </dev/null &\n'
+        f'if [ -x "{binary_path.as_posix()}" ]; then\n'
+        f'  "{binary_path.as_posix()}" --internal-watchdog >/dev/null 2>&1 </dev/null &\n'
         "fi\n"
         f'exec sg {group} -c \'exec "$@"\' _ "$@"\n'
     )
@@ -88,9 +88,9 @@ def patch_desktop_file_content(content: str, launcher_path: Path) -> str:
                 placeholder = "%u"
             else:
                 placeholder = "%U"
-            patched_lines.append(f"Exec={launcher_path} {placeholder}")
+            patched_lines.append(f"Exec={launcher_path.as_posix()} {placeholder}")
         elif line.startswith("TryExec="):
-            patched_lines.append(f"TryExec={launcher_path}")
+            patched_lines.append(f"TryExec={launcher_path.as_posix()}")
         else:
             patched_lines.append(line)
     return "\n".join(patched_lines) + "\n"
@@ -150,7 +150,7 @@ class LinuxLauncherPatcher(LauncherPatcher):
         if not target.is_file():
             return False
         original = target.read_text(encoding="utf-8")
-        if str(self.desktop_launcher_path) in original:
+        if self.desktop_launcher_path.as_posix() in original:
             return False
         self._backup_once(target)
         updated = patch_desktop_file_content(original, self.desktop_launcher_path)

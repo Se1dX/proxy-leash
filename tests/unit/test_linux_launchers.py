@@ -64,13 +64,15 @@ def test_patch_restore_and_self_heal_desktop_and_dolphin(tmp_path: Path) -> None
 
     patcher.patch_claude_desktop(cfg, app)
     patched = desktop_file.read_text(encoding="utf-8")
-    assert f"Exec={patcher.desktop_launcher_path} %U" in patched
+    assert f"Exec={patcher.desktop_launcher_path.as_posix()} %U" in patched
     assert patcher.desktop_launcher_path.is_file()
 
     # Simulate dnf update overwriting the .desktop file
     desktop_file.write_text(original_desktop, encoding="utf-8")
     assert patcher.heal_launchers(cfg) is True
-    assert f"Exec={patcher.desktop_launcher_path} %U" in desktop_file.read_text(encoding="utf-8")
+    assert f"Exec={patcher.desktop_launcher_path.as_posix()} %U" in desktop_file.read_text(
+        encoding="utf-8"
+    )
 
     # Full restore recovers original .desktop from .bak
     patcher.restore_claude_desktop()
