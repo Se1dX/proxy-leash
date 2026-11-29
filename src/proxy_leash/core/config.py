@@ -338,7 +338,7 @@ class ConfigManager:
     def load(self) -> ShieldConfig:
         """Load and validate configuration from disk."""
         try:
-            content = self.path.read_text(encoding="utf-8")
+            content = self.path.read_text(encoding="utf-8-sig")
         except OSError as exc:
             raise ConfigError(f"Failed to read config file {self.path}: {exc}") from exc
 

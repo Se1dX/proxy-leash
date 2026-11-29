@@ -172,7 +172,7 @@ def sync_electron_locale(
     data: dict[str, Any] = {}
     if preferences_path.is_file():
         try:
-            raw = json.loads(preferences_path.read_text(encoding="utf-8"))
+            raw = json.loads(preferences_path.read_text(encoding="utf-8-sig"))
         except (OSError, json.JSONDecodeError):
             return False
         if not isinstance(raw, dict):

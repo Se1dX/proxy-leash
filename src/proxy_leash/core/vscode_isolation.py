@@ -122,7 +122,7 @@ def load_jsonc_object(path: Path) -> dict[str, Any]:
     """Read a JSON/JSONC file into a dict, returning empty dict if absent."""
     if not path.is_file():
         return {}
-    raw = path.read_text(encoding="utf-8")
+    raw = path.read_text(encoding="utf-8-sig")
     if not raw.strip():
         return {}
     parsed = json.loads(strip_jsonc(raw))
@@ -322,18 +322,27 @@ class VSCodeIsolationManager:
                 )
             )
         else:
-            vdata = load_jsonc_object(self.vscode_settings_path)
-            wrapper_val = vdata.get(WRAPPER_SETTING_KEY)
-            wrapper_ok = isinstance(wrapper_val, str) and bool(wrapper_val)
-            if expected_wrapper is not None:
-                wrapper_ok = wrapper_val == str(expected_wrapper)
-            checks.append(
-                CheckResult(
-                    name="vscode_claude_wrapper",
-                    passed=wrapper_ok,
-                    detail=f"{WRAPPER_SETTING_KEY}={wrapper_val!r}",
+            try:
+                vdata = load_jsonc_object(self.vscode_settings_path)
+                wrapper_val = vdata.get(WRAPPER_SETTING_KEY)
+                wrapper_ok = isinstance(wrapper_val, str) and bool(wrapper_val)
+                if expected_wrapper is not None:
+                    wrapper_ok = wrapper_val == str(expected_wrapper)
+                checks.append(
+                    CheckResult(
+                        name="vscode_claude_wrapper",
+                        passed=wrapper_ok,
+                        detail=f"{WRAPPER_SETTING_KEY}={wrapper_val!r}",
+                    )
                 )
-            )
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                checks.append(
+                    CheckResult(
+                        name="vscode_claude_wrapper",
+                        passed=False,
+                        detail=f"Failed to parse {self.vscode_settings_path}: {exc}",
+                    )
+                )
 
         if not self.claude_settings_path.is_file():
             checks.append(
@@ -344,23 +353,32 @@ class VSCodeIsolationManager:
                 )
             )
         else:
-            cdata = load_jsonc_object(self.claude_settings_path)
-            env_block = cdata.get("env")
-            proxy_ok = (
-                isinstance(env_block, dict)
-                and env_block.get("HTTPS_PROXY") == expected_proxy
-                and env_block.get("HTTP_PROXY") == expected_proxy
-            )
-            checks.append(
-                CheckResult(
-                    name="claude_code_env",
-                    passed=proxy_ok,
-                    detail=(
-                        f"HTTPS_PROXY={env_block.get('HTTPS_PROXY')!r}"
-                        if isinstance(env_block, dict)
-                        else "Missing env block"
-                    ),
+            try:
+                cdata = load_jsonc_object(self.claude_settings_path)
+                env_block = cdata.get("env")
+                proxy_ok = (
+                    isinstance(env_block, dict)
+                    and env_block.get("HTTPS_PROXY") == expected_proxy
+                    and env_block.get("HTTP_PROXY") == expected_proxy
                 )
-            )
+                checks.append(
+                    CheckResult(
+                        name="claude_code_env",
+                        passed=proxy_ok,
+                        detail=(
+                            f"HTTPS_PROXY={env_block.get('HTTPS_PROXY')!r}"
+                            if isinstance(env_block, dict)
+                            else "Missing env block"
+                        ),
+                    )
+                )
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                checks.append(
+                    CheckResult(
+                        name="claude_code_env",
+                        passed=False,
+                        detail=f"Failed to parse {self.claude_settings_path}: {exc}",
+                    )
+                )
 
         return checks

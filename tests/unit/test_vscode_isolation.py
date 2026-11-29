@@ -114,3 +114,10 @@ def test_restore_without_backup_strips_only_managed_keys(tmp_path: Path) -> None
     assert ENV_SETTING_KEY not in vdata
     cdata = load_jsonc_object(claude_settings)
     assert "env" not in cdata
+
+
+def test_load_jsonc_object_handles_utf8_bom(tmp_path: Path) -> None:
+    bom_file = tmp_path / "settings.json"
+    bom_file.write_bytes(b'\xef\xbb\xbf{\n  // Windows BOM file\n  "editor.fontSize": 15,\n}\n')
+    parsed = load_jsonc_object(bom_file)
+    assert parsed["editor.fontSize"] == 15
