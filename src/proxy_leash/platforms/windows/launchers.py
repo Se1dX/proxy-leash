@@ -1,4 +1,4 @@
-"""Windows Desktop & Start Menu shortcuts (.lnk, OneDrive-aware) and VS Code .cmd wrapper."""
+"""Windows Desktop & Start Menu shortcuts (.lnk, OneDrive-aware) and VS Code .exe wrapper."""
 
 from __future__ import annotations
 
@@ -8,7 +8,9 @@ import importlib
 import logging
 import os
 import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -31,7 +33,119 @@ DUPLICATE_SHORTCUT_NAMES: tuple[str, ...] = (
     "Claude — ярлык.lnk",
     "Claude - ярлык.lnk",
 )
-VSCODE_WRAPPER_FILENAME = "vscode-claude-wrapper.cmd"
+VSCODE_WRAPPER_FILENAME = "vscode-claude-wrapper.exe"
+LEGACY_VSCODE_WRAPPER_CMD = "vscode-claude-wrapper.cmd"
+
+CSC_CANDIDATES: tuple[Path, ...] = (
+    Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"),
+    Path(r"C:\Windows\Microsoft.NET\Framework\v4.0.30319\csc.exe"),
+)
+
+CSHARP_WRAPPER_TEMPLATE = r"""using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+
+internal static class Program
+{
+    private static string QuoteArg(string arg)
+    {
+        if (arg.Length == 0) return "\"\"";
+        bool needsQuotes = false;
+        for (int i = 0; i < arg.Length; i++)
+        {
+            char c = arg[i];
+            if (c == ' ' || c == '\t' || c == '"' || c == '\n' || c == '\v')
+            {
+                needsQuotes = true;
+                break;
+            }
+        }
+        if (!needsQuotes) return arg;
+
+        StringBuilder sb = new StringBuilder();
+        sb.Append('"');
+        int backslashes = 0;
+        for (int i = 0; i < arg.Length; i++)
+        {
+            char c = arg[i];
+            if (c == '\\')
+            {
+                backslashes++;
+            }
+            else if (c == '"')
+            {
+                sb.Append('\\', backslashes * 2 + 1);
+                sb.Append('"');
+                backslashes = 0;
+            }
+            else
+            {
+                if (backslashes > 0)
+                {
+                    sb.Append('\\', backslashes);
+                    backslashes = 0;
+                }
+                sb.Append(c);
+            }
+        }
+        if (backslashes > 0) sb.Append('\\', backslashes * 2);
+        sb.Append('"');
+        return sb.ToString();
+    }
+
+    private static int Main(string[] args)
+    {
+        if (args.Length == 0) return 1;
+
+        string watchdogExe = @"__WATCHDOG_EXE__";
+        try
+        {
+            if (File.Exists(watchdogExe))
+            {
+                ProcessStartInfo wdInfo = new ProcessStartInfo();
+                wdInfo.FileName = watchdogExe;
+                wdInfo.Arguments = "--internal-watchdog";
+                wdInfo.UseShellExecute = false;
+                wdInfo.CreateNoWindow = true;
+                wdInfo.RedirectStandardInput = true;
+                wdInfo.RedirectStandardOutput = true;
+                wdInfo.RedirectStandardError = true;
+                Process wd = Process.Start(wdInfo);
+                if (wd != null)
+                {
+                    wd.StandardInput.Close();
+                    wd.StandardOutput.Close();
+                    wd.StandardError.Close();
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        StringBuilder argBuilder = new StringBuilder();
+        for (int i = 1; i < args.Length; i++)
+        {
+            if (i > 1) argBuilder.Append(' ');
+            argBuilder.Append(QuoteArg(args[i]));
+        }
+
+        ProcessStartInfo psi = new ProcessStartInfo();
+        psi.FileName = args[0];
+        psi.Arguments = argBuilder.ToString();
+        psi.UseShellExecute = false;
+        psi.CreateNoWindow = true;
+
+        using (Process child = Process.Start(psi))
+        {
+            if (child == null) return 1;
+            child.WaitForExit();
+            return child.ExitCode;
+        }
+    }
+}
+"""
 
 
 def _set_hidden_attribute(path: Path) -> None:
@@ -41,21 +155,24 @@ def _set_hidden_attribute(path: Path) -> None:
         ctypes.windll.kernel32.SetFileAttributesW(str(path), FILE_ATTRIBUTE_HIDDEN)
 
 
-def render_vscode_wrapper_cmd(binary_path: Path) -> str:
-    """Render lightweight IPC-safe Windows .cmd shim for claudeCode.claudeProcessWrapper.
+def render_vscode_wrapper_cs(watchdog_binary: Path) -> str:
+    """Render C# 5 source for the native zero-overhead VS Code IPC wrapper .exe."""
+    escaped_path = str(watchdog_binary).replace('"', '""')
+    return CSHADOW_REPLACE(CSHARP_WRAPPER_TEMPLATE, escaped_path)
 
-    Launches the 24/7 Watchdog detached with redirected stdio so VS Code JSON-RPC
-    streams remain completely untouched, then executes %* directly.
-    """
-    bin_str = str(binary_path)
-    return (
-        "@echo off\r\n"
-        f'if exist "{bin_str}" (\r\n'
-        f'  start "" /b "{bin_str}" --internal-watchdog >nul 2>&1 <nul\r\n'
-        ")\r\n"
-        "%*\r\n"
-        "exit /b %ERRORLEVEL%\r\n"
-    )
+
+def CSHADOW_REPLACE(template: str, escaped_path: str) -> str:  # noqa: N802
+    """Substitute watchdog path into C# wrapper template."""
+    return template.replace("__WATCHDOG_EXE__", escaped_path)
+
+
+def find_csc_compiler() -> Path | None:
+    """Locate built-in .NET Framework csc.exe compiler present on Windows 10/11."""
+    for candidate in CSC_CANDIDATES:
+        if candidate.is_file():
+            return candidate
+    found = shutil.which("csc")
+    return Path(found) if found else None
 
 
 def find_primary_claude_exe(app: DiscoveredApp) -> Path | None:
@@ -93,7 +210,7 @@ def create_windows_shortcut(
 
 
 class WindowsLauncherPatcher(LauncherPatcher):
-    """Manages clean OneDrive-aware Claude.lnk, Start Menu shortcut, and VS Code .cmd."""
+    """Manages clean OneDrive-aware Claude.lnk, Start Menu shortcut, and VS Code .exe."""
 
     def __init__(
         self,
@@ -143,7 +260,7 @@ class WindowsLauncherPatcher(LauncherPatcher):
 
     @property
     def vscode_wrapper_path(self) -> Path:
-        """Return path to the installed VS Code Claude Code .cmd wrapper."""
+        """Return path to the installed native VS Code Claude Code .exe wrapper."""
         return self.wrapper_dir / VSCODE_WRAPPER_FILENAME
 
     def _backup_once(self, target: Path) -> None:
@@ -198,18 +315,50 @@ class WindowsLauncherPatcher(LauncherPatcher):
         self.start_menu_shortcut_path.unlink(missing_ok=True)
 
     def install_vscode_wrapper(self, config: ShieldConfig) -> Path:
-        """Install the IPC-safe .cmd wrapper shim for VS Code Claude Code."""
+        """Compile or install a native .exe wrapper for VS Code (Node rejects .cmd -> EINVAL)."""
         _ = config
         self.wrapper_dir.mkdir(parents=True, exist_ok=True)
+        (self.wrapper_dir / LEGACY_VSCODE_WRAPPER_CMD).unlink(missing_ok=True)
+
         binary = self.system.get_binary_install_path()
-        content = render_vscode_wrapper_cmd(binary)
-        self.vscode_wrapper_path.write_text(content, encoding="utf-8", newline="")
-        logger.info("Installed Windows VS Code wrapper at %s", self.vscode_wrapper_path)
+        csc = find_csc_compiler() if sys.platform == "win32" else None
+        if csc is not None:
+            cs_source = render_vscode_wrapper_cs(binary)
+            with tempfile.TemporaryDirectory(prefix="pl-wrap-") as tmp_dir:
+                cs_file = Path(tmp_dir) / "wrapper.cs"
+                out_tmp = Path(tmp_dir) / VSCODE_WRAPPER_FILENAME
+                cs_file.write_text(cs_source, encoding="utf-8")
+                flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                res = subprocess.run(
+                    [
+                        str(csc),
+                        "/nologo",
+                        "/optimize+",
+                        "/target:exe",
+                        f"/out:{out_tmp}",
+                        str(cs_file),
+                    ],
+                    capture_output=True,
+                    check=False,
+                    creationflags=flags,
+                )
+                if res.returncode == 0 and out_tmp.is_file():
+                    shutil.copy2(out_tmp, self.vscode_wrapper_path)
+                    logger.info("Compiled native VS Code wrapper at %s", self.vscode_wrapper_path)
+                    return self.vscode_wrapper_path
+
+        # Fallback: duplicate proxy-leash.exe (argv[0] detection enters IPC wrapper mode)
+        if binary.is_file():
+            shutil.copy2(binary, self.vscode_wrapper_path)
+        else:
+            self.vscode_wrapper_path.write_bytes(b"")
+        logger.info("Installed fallback VS Code wrapper at %s", self.vscode_wrapper_path)
         return self.vscode_wrapper_path
 
     def remove_vscode_wrapper(self) -> None:
-        """Remove the installed VS Code Claude Code .cmd wrapper."""
+        """Remove the installed VS Code Claude Code wrapper files."""
         self.vscode_wrapper_path.unlink(missing_ok=True)
+        (self.wrapper_dir / LEGACY_VSCODE_WRAPPER_CMD).unlink(missing_ok=True)
 
     def heal_launchers(self, config: ShieldConfig) -> bool:
         """Refresh protected shortcuts (e.g. updated icon path after silent MSIX upgrade)."""

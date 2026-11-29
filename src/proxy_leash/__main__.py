@@ -5,7 +5,9 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import os
+import subprocess
 import sys
+from pathlib import Path
 
 from proxy_leash.ui.cli import run_cli
 
@@ -24,6 +26,29 @@ CLI_OUTPUT_FLAGS = frozenset(
         "--tui",
     }
 )
+
+
+def _run_ipc_wrapper_fallback(target_args: list[str]) -> int:
+    """IPC-safe wrapper fallback when invoked as vscode-claude-wrapper.exe."""
+    if not target_args:
+        return 1
+    if getattr(sys, "frozen", False):
+        flags = (
+            getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            if sys.platform == "win32"
+            else 0
+        )
+        with contextlib.suppress(OSError):
+            subprocess.Popen(
+                [sys.executable, "--internal-watchdog"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=flags,
+                close_fds=True,
+            )
+    proc = subprocess.run(target_args, check=False)
+    return proc.returncode
 
 
 def _prepare_windows_console_streams(argv: list[str]) -> None:
@@ -48,6 +73,8 @@ def _prepare_windows_console_streams(argv: list[str]) -> None:
 def main(argv: list[str] | None = None) -> int:
     """Run the Proxy Leash single-binary entrypoint."""
     args = argv if argv is not None else sys.argv[1:]
+    if sys.argv and Path(sys.argv[0]).name.lower() == "vscode-claude-wrapper.exe":
+        return _run_ipc_wrapper_fallback(args)
     _prepare_windows_console_streams(args)
     return run_cli(args)
 

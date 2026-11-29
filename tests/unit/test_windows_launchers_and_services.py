@@ -13,9 +13,12 @@ from proxy_leash.platforms.windows.discovery import WindowsAppDiscovery
 from proxy_leash.platforms.windows.launchers import (
     DUPLICATE_SHORTCUT_NAMES,
     WindowsLauncherPatcher,
-    render_vscode_wrapper_cmd,
+    render_vscode_wrapper_cs,
 )
-from proxy_leash.platforms.windows.packages import build_winget_proxy_command
+from proxy_leash.platforms.windows.packages import (
+    WindowsPackageManager,
+    build_winget_proxy_command,
+)
 from proxy_leash.platforms.windows.services import (
     HEAL_TASK_NAME,
     WindowsServiceManager,
@@ -35,12 +38,12 @@ def test_winget_proxy_command_enforces_proxy_and_silent_flags() -> None:
     assert "--silent" in cmd
 
 
-def test_render_vscode_wrapper_cmd_preserves_ipc_and_args() -> None:
-    content = render_vscode_wrapper_cmd(Path(r"C:\Program Files\ProxyLeash\proxy-leash.exe"))
-    assert "@echo off" in content
-    assert "--internal-watchdog >nul 2>&1 <nul" in content
-    assert "%*\r\n" in content
-    assert "exit /b %ERRORLEVEL%" in content
+def test_render_vscode_wrapper_cs_embeds_watchdog_and_ipc_quoting() -> None:
+    source = render_vscode_wrapper_cs(Path(r"C:\Program Files\ProxyLeash\proxy-leash.exe"))
+    assert "--internal-watchdog" in source
+    assert "RedirectStandardOutput = true" in source
+    assert "psi.FileName = args[0];" in source
+    assert "QuoteArg" in source
 
 
 def test_windows_vscode_wrapper_install_and_remove(tmp_path: Path) -> None:
@@ -51,11 +54,12 @@ def test_windows_vscode_wrapper_install_and_remove(tmp_path: Path) -> None:
         discovery,
         wrapper_dir=tmp_path / "wrappers",
         desktop_dir=tmp_path / "Desktop",
+        start_menu_dir=tmp_path / "StartMenu",
     )
 
     wrapper_path = patcher.install_vscode_wrapper(ShieldConfig())
     assert wrapper_path.is_file()
-    assert "--internal-watchdog" in wrapper_path.read_text(encoding="utf-8")
+    assert wrapper_path.suffix == ".exe"
 
     # Verify duplicate shortcuts are removed cleanly
     desktop = tmp_path / "Desktop"
@@ -88,7 +92,6 @@ def test_schtasks_create_command_and_service_status() -> None:
 
     system = WindowsSystemContext()
     services = WindowsServiceManager(system, runner=_runner, schtasks_bin="schtasks.exe")
-    # Avoid writing real HKCU registry during unit test
     services._set_hkcu_run = lambda _cmd: None  # type: ignore[method-assign]
     services._delete_hkcu_run = lambda: None  # type: ignore[method-assign]
     services._has_hkcu_run = lambda: True  # type: ignore[method-assign]
@@ -112,8 +115,6 @@ def test_platform_factory_creates_linux_windows_and_macos_stub() -> None:
 
 
 def test_windows_package_manager_enables_winget_proxy_setting_before_upgrade() -> None:
-    from proxy_leash.platforms.windows.packages import WindowsPackageManager
-
     calls: list[list[str]] = []
 
     def _runner(
@@ -121,7 +122,6 @@ def test_windows_package_manager_enables_winget_proxy_setting_before_upgrade() -
         _env: dict[str, str] | None,
     ) -> subprocess.CompletedProcess[str]:
         calls.append(args)
-        # Return unsigned winget "no applicable update" code to verify it is treated as success
         rc = 2316632107 if "upgrade" in args else 0
         return subprocess.CompletedProcess(args, rc, "", "")
 
