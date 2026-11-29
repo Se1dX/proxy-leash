@@ -143,3 +143,13 @@ def test_windows_firewall_apply_verify_and_remove(tmp_path: Path) -> None:
 
     driver.remove()
     assert driver.is_active() is False
+
+
+def test_decode_windows_console_bytes_handles_cp866_0x98_without_crashing() -> None:
+    from proxy_leash.platforms.windows.encoding import decode_windows_console_bytes
+
+    # Byte 0x98 ('Ш' in cp866) crashes cp1251 decoding if not handled as OEM
+    cp866_bytes = "Шлюз / Имя правила: ProxyLeash_Block_test_v4\r\n".encode("cp866")
+    assert b"\x98" in cp866_bytes
+    decoded = decode_windows_console_bytes(cp866_bytes, prefer_utf8=False)
+    assert "ProxyLeash_Block_test_v4" in decoded

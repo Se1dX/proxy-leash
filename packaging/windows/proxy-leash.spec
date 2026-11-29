@@ -6,6 +6,9 @@ from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 ctk_datas = collect_data_files("customtkinter")
 hidden = [
     *collect_submodules("socksio"),
+    *collect_submodules("customtkinter"),
+    "tkinter",
+    "tkinter.messagebox",
     "win32com.client",
     "pythoncom",
     "pywintypes",

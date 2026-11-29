@@ -13,6 +13,7 @@ import psutil
 
 from proxy_leash.core.interfaces import ServiceManager
 from proxy_leash.core.models import CheckResult
+from proxy_leash.platforms.windows.encoding import run_windows_cmd
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -31,14 +32,7 @@ RUN_VALUE_NAME = "ProxyLeashWatchdog"
 
 
 def _default_runner(cmd: list[str]) -> subprocess.CompletedProcess[str]:
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    return subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        check=False,
-        creationflags=flags,
-    )
+    return run_windows_cmd(cmd, prefer_utf8=False)
 
 
 def build_schtasks_create_command(

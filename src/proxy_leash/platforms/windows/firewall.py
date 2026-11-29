@@ -6,14 +6,15 @@ import hashlib
 import ipaddress
 import logging
 import shutil
-import subprocess
 from typing import TYPE_CHECKING
 
 from proxy_leash.constants import WINDOWS_FIREWALL_PREFIX
 from proxy_leash.core.interfaces import FirewallDriver
 from proxy_leash.core.models import CheckResult
+from proxy_leash.platforms.windows.encoding import run_windows_cmd
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Callable, Sequence
     from pathlib import Path
 
@@ -33,14 +34,7 @@ IPV6_EXTERNAL_RANGES = "2000::/3,fc00::/7,fe80::/10,ff00::/8"
 
 
 def _default_runner(cmd: list[str]) -> subprocess.CompletedProcess[str]:
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    return subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        check=False,
-        creationflags=flags,
-    )
+    return run_windows_cmd(cmd, prefer_utf8=False)
 
 
 def build_ipv4_block_remoteip(proxy: ProxyConfig) -> str:
@@ -169,7 +163,7 @@ class WindowsFirewallDriver(FirewallDriver):
         res = self._runner([netsh, "advfirewall", "firewall", "show", "rule", "name=all"])
         if res.returncode != 0:
             return []
-        return parse_managed_rule_names(res.stdout)
+        return parse_managed_rule_names(res.stdout or "")
 
     def apply(self, config: ShieldConfig, target_executables: Sequence[Path]) -> None:
         """Replace all ProxyLeash_* rules with fresh IPv4 + IPv6 blocks for every *.exe."""

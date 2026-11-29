@@ -5,14 +5,15 @@ from __future__ import annotations
 import logging
 import os
 import shutil
-import subprocess
 from typing import TYPE_CHECKING
 
 from proxy_leash.constants import WINDOWS_CLAUDE_WINGET_ID, WINDOWS_VSCODE_WINGET_ID
 from proxy_leash.core.interfaces import PackageManager
 from proxy_leash.core.models import CheckResult
+from proxy_leash.platforms.windows.encoding import run_windows_cmd
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Callable
 
     from proxy_leash.core.models import ProxyConfig
@@ -27,15 +28,7 @@ def _default_runner(
     cmd: list[str],
     env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    return subprocess.run(
-        cmd,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-        creationflags=flags,
-    )
+    return run_windows_cmd(cmd, env=env, prefer_utf8=True)
 
 
 def build_winget_proxy_command(
