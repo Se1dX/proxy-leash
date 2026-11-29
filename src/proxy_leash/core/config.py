@@ -82,6 +82,11 @@ def validate_config(config: ShieldConfig) -> ShieldConfig:
     if isinstance(config.proxy.port, bool) or not (1 <= config.proxy.port <= 65535):
         raise ConfigError(f"Proxy port must be between 1 and 65535, got {config.proxy.port!r}")
 
+    lang = config.language.strip().lower()
+    if lang not in {"auto", "en", "ru"}:
+        raise ConfigError(f"Unsupported language: {config.language!r}")
+    config.language = lang
+
     client = config.proxy.client.strip().lower()
     if not client:
         raise ConfigError("Proxy client name must not be empty")
@@ -131,6 +136,7 @@ def config_to_dict(config: ShieldConfig) -> dict[str, Any]:
     return {
         "schema_version": config.schema_version,
         "enabled": config.enabled,
+        "language": config.language,
         "targets": {
             "claude_desktop": config.targets.claude_desktop,
             "vscode_claude_code": config.targets.vscode_claude_code,
@@ -249,6 +255,7 @@ def config_from_dict(raw: dict[str, Any]) -> ShieldConfig:
     config = ShieldConfig(
         schema_version=_get_int(root, "schema_version", SCHEMA_VERSION, ""),
         enabled=_get_bool(root, "enabled", True, ""),
+        language=_get_str(root, "language", "auto", ""),
         targets=TargetsConfig(
             claude_desktop=_get_bool(targets_raw, "claude_desktop", True, "targets."),
             vscode_claude_code=_get_bool(targets_raw, "vscode_claude_code", True, "targets."),

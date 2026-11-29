@@ -105,6 +105,7 @@ class ShieldConfig:
 
     schema_version: int = SCHEMA_VERSION
     enabled: bool = True
+    language: str = "auto"
     targets: TargetsConfig = field(default_factory=TargetsConfig)
     proxy: ProxyConfig = field(default_factory=ProxyConfig)
     geo_fencing: GeoFencingConfig = field(default_factory=GeoFencingConfig)
