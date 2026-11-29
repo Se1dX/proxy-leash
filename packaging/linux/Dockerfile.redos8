@@ -1,0 +1,15 @@
+# Reproducible single-binary builder targeting RHEL 8 / RED OS 8 compatible glibc.
+FROM rockylinux:8
+
+RUN dnf install -y python3.12 python3.12-pip binutils gcc && dnf clean all
+RUN pip3.12 install --no-cache-dir uv
+
+WORKDIR /workspace
+COPY pyproject.toml uv.lock README.md ./
+COPY src ./src
+COPY packaging ./packaging
+
+RUN uv sync --frozen --python python3.12
+RUN uv run pyinstaller --clean --noconfirm packaging/linux/proxy-leash.spec
+
+# Resulting single binary is located at /workspace/dist/proxy-leash
