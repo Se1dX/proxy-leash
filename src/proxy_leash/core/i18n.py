@@ -30,6 +30,28 @@ TRANSLATIONS: Final[dict[str, dict[str, str]]] = {
         "log_copied": "Copied!",
         "menu_copy": "Copy",
         "menu_select_all": "Select All",
+        "prompt_elevate_msg": (
+            "Administrator rights are required for this action. "
+            "Restart Proxy Leash as Administrator now?"
+        ),
+        "alert_direct_launch_title": "Proxy Leash: Direct Launch Blocked",
+        "alert_direct_launch_msg": (
+            "Claude Desktop was launched without proxy protection and was terminated. "
+            "Use the protected Claude shortcut."
+        ),
+        "alert_proxy_down_title": "Proxy Leash: Kill-Switch Triggered",
+        "alert_proxy_down_msg": (
+            "Proxy tunnel {endpoint} is unreachable. "
+            "Protected Claude processes were terminated to prevent leaks."
+        ),
+        "alert_geo_title": "Proxy Leash: Geo-Fencing Kill-Switch",
+        "alert_geo_msg": "Protected Claude processes were terminated: {reason}.",
+        "tray_open_gui": "Open Proxy Leash",
+        "tray_launch_claude": "Launch Protected Claude",
+        "tray_status_ok": "Status: Protected ({country})",
+        "tray_status_paused": "Status: Paused",
+        "tray_status_down": "Status: Proxy/Region Alert",
+        "tray_exit": "Exit Tray Monitor",
         "btn_install": "1. Install / Apply",
         "btn_update": "2. Safe Update",
         "btn_health": "3. Health Check",
@@ -111,6 +133,28 @@ TRANSLATIONS: Final[dict[str, dict[str, str]]] = {
         "log_copied": "Скопировано!",
         "menu_copy": "Копировать",
         "menu_select_all": "Выделить всё",
+        "prompt_elevate_msg": (
+            "Для этого действия нужны права Администратора. "
+            "Перезапустить Proxy Leash от имени Администратора?"
+        ),
+        "alert_direct_launch_title": "Proxy Leash: Прямой запуск заблокирован",
+        "alert_direct_launch_msg": (
+            "Claude Desktop был запущен без защиты прокси и принудительно закрыт. "
+            "Используйте защищённый ярлык Claude."
+        ),
+        "alert_proxy_down_title": "Proxy Leash: Сработал Kill-Switch",
+        "alert_proxy_down_msg": (
+            "Прокси-туннель {endpoint} недоступен. "
+            "Процессы Claude остановлены для предотвращения утечки трафика."
+        ),
+        "alert_geo_title": "Proxy Leash: Нарушение региона (Kill-Switch)",
+        "alert_geo_msg": "Процессы Claude остановлены: {reason}.",
+        "tray_open_gui": "Открыть Proxy Leash",
+        "tray_launch_claude": "Запустить защищённый Claude",
+        "tray_status_ok": "Статус: Защита активна ({country})",
+        "tray_status_paused": "Статус: На паузе",
+        "tray_status_down": "Статус: Сбой прокси / региона",
+        "tray_exit": "Выйти из трея",
         "btn_install": "1. Установить / Применить",
         "btn_update": "2. Обновить через прокси",
         "btn_health": "3. Диагностика",

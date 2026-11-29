@@ -7,6 +7,9 @@ ctk_datas = collect_data_files("customtkinter")
 hidden = [
     *collect_submodules("socksio"),
     *collect_submodules("customtkinter"),
+    *collect_submodules("pystray"),
+    "PIL.Image",
+    "PIL.ImageDraw",
     "tkinter",
     "tkinter.messagebox",
     "win32com.client",

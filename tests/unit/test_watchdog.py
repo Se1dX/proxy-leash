@@ -127,6 +127,7 @@ def test_watchdog_blocks_unauthorized_direct_launch(tmp_path: Path) -> None:
     mgr = ConfigManager(tmp_path / "config.json")
     mgr.save(
         ShieldConfig(
+            language="en",
             watchdog=WatchdogConfig(unauthorized_launch_action=UnauthorizedAction.BLOCK),
         )
     )
@@ -162,7 +163,7 @@ def test_watchdog_blocks_unauthorized_direct_launch(tmp_path: Path) -> None:
 
 def test_watchdog_kills_targets_when_proxy_drops_leaving_vscode_intact(tmp_path: Path) -> None:
     mgr = ConfigManager(tmp_path / "config.json")
-    mgr.save(ShieldConfig())
+    mgr.save(ShieldConfig(language="en"))
     notifier = _RecordingNotifier()
     killed: list[int] = []
 
@@ -199,11 +200,12 @@ def test_watchdog_kills_targets_on_geo_violation(tmp_path: Path) -> None:
     mgr = ConfigManager(tmp_path / "config.json")
     mgr.save(
         ShieldConfig(
+            language="en",
             geo_fencing=GeoFencingConfig(
                 policy="GB",
                 allowed_countries=["GB"],
                 blocked_countries=["RU", "BY"],
-            )
+            ),
         )
     )
     notifier = _RecordingNotifier()

@@ -91,7 +91,17 @@ class HealthReport:
         )
 
 
-def _select_desktop_executable(app: DiscoveredApp) -> Path | None:
+def _select_desktop_executable(app: DiscoveredApp, *, platform_name: str = "") -> Path | None:
+    if platform_name == "windows":
+        import os
+        from pathlib import Path
+
+        local_app = os.environ.get("LOCALAPPDATA", "").strip()
+        if local_app:
+            alias = Path(local_app) / "Microsoft" / "WindowsApps" / "claude-desktop.exe"
+            if alias.exists():
+                return alias
+
     for candidate in app.executables:
         if candidate.name.lower() in {
             "claude.exe",
@@ -513,7 +523,7 @@ class ShieldOrchestrator:
             detected_country = None
 
         app = self.platform.discovery.find_claude_desktop()
-        primary_exe = _select_desktop_executable(app)
+        primary_exe = _select_desktop_executable(app, platform_name=self.platform.name)
         if primary_exe is None:
             self.platform.notifier.notify_error(
                 f"{APP_DISPLAY_NAME}: Claude Desktop Not Found",

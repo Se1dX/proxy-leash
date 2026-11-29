@@ -1,7 +1,9 @@
-"""Windows Desktop shortcut (.lnk, OneDrive-aware) and VS Code IPC-safe .cmd wrapper."""
+"""Windows Desktop & Start Menu shortcuts (.lnk, OneDrive-aware) and VS Code .cmd wrapper."""
 
 from __future__ import annotations
 
+import contextlib
+import ctypes
 import importlib
 import logging
 import os
@@ -19,8 +21,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("proxy_leash.windows.launchers")
 
+FILE_ATTRIBUTE_HIDDEN = 0x02
 BACKUP_SUFFIX = ".proxy-leash.bak"
 SHORTCUT_NAME = "Claude.lnk"
+START_MENU_SHORTCUT_NAME = "Claude (Protected).lnk"
 DUPLICATE_SHORTCUT_NAMES: tuple[str, ...] = (
     "Claude - Shortcut.lnk",
     "Claude (2).lnk",
@@ -28,6 +32,13 @@ DUPLICATE_SHORTCUT_NAMES: tuple[str, ...] = (
     "Claude - ярлык.lnk",
 )
 VSCODE_WRAPPER_FILENAME = "vscode-claude-wrapper.cmd"
+
+
+def _set_hidden_attribute(path: Path) -> None:
+    if sys.platform != "win32" or not path.exists():
+        return
+    with contextlib.suppress(OSError):
+        ctypes.windll.kernel32.SetFileAttributesW(str(path), FILE_ATTRIBUTE_HIDDEN)
 
 
 def render_vscode_wrapper_cmd(binary_path: Path) -> str:
@@ -82,7 +93,7 @@ def create_windows_shortcut(
 
 
 class WindowsLauncherPatcher(LauncherPatcher):
-    """Manages clean OneDrive-aware Claude.lnk and VS Code wrapper .cmd on Windows."""
+    """Manages clean OneDrive-aware Claude.lnk, Start Menu shortcut, and VS Code .cmd."""
 
     def __init__(
         self,
@@ -91,12 +102,14 @@ class WindowsLauncherPatcher(LauncherPatcher):
         *,
         wrapper_dir: Path | None = None,
         desktop_dir: Path | None = None,
+        start_menu_dir: Path | None = None,
     ) -> None:
         self.system = system
         self.discovery = discovery
         program_data = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
         self.wrapper_dir = wrapper_dir if wrapper_dir is not None else program_data / "ProxyLeash"
         self._desktop_dir = desktop_dir
+        self._start_menu_dir = start_menu_dir
 
     @property
     def desktop_dir(self) -> Path:
@@ -106,9 +119,27 @@ class WindowsLauncherPatcher(LauncherPatcher):
         return self.system.get_desktop_dir()
 
     @property
+    def start_menu_dir(self) -> Path:
+        """Return user's Start Menu Programs directory."""
+        if self._start_menu_dir is not None:
+            return self._start_menu_dir
+        app_data = os.environ.get("APPDATA", "").strip()
+        base = (
+            Path(app_data)
+            if app_data
+            else self.system.get_target_user_home() / "AppData" / "Roaming"
+        )
+        return base / "Microsoft" / "Windows" / "Start Menu" / "Programs"
+
+    @property
     def shortcut_path(self) -> Path:
         """Return canonical single Claude.lnk path on the user's Desktop."""
         return self.desktop_dir / SHORTCUT_NAME
+
+    @property
+    def start_menu_shortcut_path(self) -> Path:
+        """Return protected Start Menu shortcut path."""
+        return self.start_menu_dir / START_MENU_SHORTCUT_NAME
 
     @property
     def vscode_wrapper_path(self) -> Path:
@@ -119,6 +150,7 @@ class WindowsLauncherPatcher(LauncherPatcher):
         backup = target.with_name(f"{target.name}{BACKUP_SUFFIX}")
         if target.is_file() and not backup.exists():
             shutil.copy2(target, backup)
+        _set_hidden_attribute(backup)
 
     def _remove_duplicate_shortcuts(self) -> None:
         for dup_name in DUPLICATE_SHORTCUT_NAMES:
@@ -127,7 +159,7 @@ class WindowsLauncherPatcher(LauncherPatcher):
                 dup_path.unlink(missing_ok=True)
 
     def patch_claude_desktop(self, config: ShieldConfig, app: DiscoveredApp) -> None:
-        """Create one clean protected Claude.lnk with original icon on Desktop."""
+        """Create protected Desktop Claude.lnk + Start Menu shortcut with original icon."""
         _ = config
         self._backup_once(self.shortcut_path)
         self._remove_duplicate_shortcuts()
@@ -143,10 +175,19 @@ class WindowsLauncherPatcher(LauncherPatcher):
             working_dir=binary.parent,
             icon_location=icon_loc,
         )
-        logger.info("Installed protected Windows Desktop shortcut at %s", self.shortcut_path)
+        create_windows_shortcut(
+            self.start_menu_shortcut_path,
+            binary,
+            arguments="--internal-launch-desktop",
+            working_dir=binary.parent,
+            icon_location=icon_loc,
+        )
+        logger.info(
+            "Installed protected Windows shortcuts at %s and Start Menu", self.shortcut_path
+        )
 
     def restore_claude_desktop(self) -> None:
-        """Restore original Claude.lnk from backup or remove managed shortcut."""
+        """Restore original Claude.lnk from backup and remove Start Menu shortcut."""
         backup = self.shortcut_path.with_name(f"{self.shortcut_path.name}{BACKUP_SUFFIX}")
         if backup.is_file():
             shutil.copy2(backup, self.shortcut_path)
@@ -154,6 +195,7 @@ class WindowsLauncherPatcher(LauncherPatcher):
             logger.info("Restored original Claude.lnk from backup")
         else:
             self.shortcut_path.unlink(missing_ok=True)
+        self.start_menu_shortcut_path.unlink(missing_ok=True)
 
     def install_vscode_wrapper(self, config: ShieldConfig) -> Path:
         """Install the IPC-safe .cmd wrapper shim for VS Code Claude Code."""
@@ -170,7 +212,7 @@ class WindowsLauncherPatcher(LauncherPatcher):
         self.vscode_wrapper_path.unlink(missing_ok=True)
 
     def heal_launchers(self, config: ShieldConfig) -> bool:
-        """Refresh protected Claude.lnk (e.g. updated icon path after silent MSIX upgrade)."""
+        """Refresh protected shortcuts (e.g. updated icon path after silent MSIX upgrade)."""
         if not config.targets.claude_desktop:
             return False
         app = self.discovery.find_claude_desktop()

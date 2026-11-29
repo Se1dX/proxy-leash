@@ -24,18 +24,17 @@ def test_build_chromium_flags_includes_dns_and_webrtc_hardening() -> None:
     flags = build_chromium_flags(proxy, locale="en-US")
 
     assert "--proxy-server=http://127.0.0.1:10809" in flags
-    assert "--proxy-bypass-list=127.0.0.1;localhost;[::1]" in flags
-    assert "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost" in flags
     assert "--force-webrtc-ip-handling-policy=disable_non_proxied_udp" in flags
     assert "--lang=en-US" in flags
+    assert not any(flag.startswith("--host-resolver-rules=") for flag in flags)
 
 
-def test_build_chromium_flags_excludes_remote_proxy_host() -> None:
+def test_build_host_resolver_rules_excludes_remote_proxy_host() -> None:
+    from proxy_leash.core.env_sync import build_host_resolver_rules
+
     proxy = ProxyConfig(protocol=ProxyProtocol.HTTP, host="10.0.0.5", port=10809)
-    flags = build_chromium_flags(proxy)
-
-    resolver_flag = next(flag for flag in flags if flag.startswith("--host-resolver-rules="))
-    assert "EXCLUDE 10.0.0.5" in resolver_flag
+    rules = build_host_resolver_rules(proxy)
+    assert "EXCLUDE 10.0.0.5" in rules
 
 
 def test_build_proxy_env_overrides_corporate_no_proxy_and_sets_tz() -> None:

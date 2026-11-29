@@ -40,11 +40,11 @@ def build_chromium_flags(
     *,
     locale: str | None = "en-US",
 ) -> list[str]:
-    """Build Chromium/Electron flags enforcing proxy routing and zero DNS/WebRTC leaks."""
+    """Build Chromium/Electron flags accepted by modern Claude Desktop without triggering
+    network-override rejection while enforcing proxy routing and WebRTC leak protection.
+    """
     flags = [
         f"--proxy-server={proxy.chromium_proxy_server}",
-        "--proxy-bypass-list=127.0.0.1;localhost;[::1]",
-        f"--host-resolver-rules={build_host_resolver_rules(proxy)}",
         "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
     ]
     if locale:

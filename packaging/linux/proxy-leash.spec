@@ -3,7 +3,7 @@
 
 from PyInstaller.utils.hooks import collect_submodules
 
-hidden = [*collect_submodules("socksio")]
+hidden = [*collect_submodules("socksio"), *collect_submodules("pystray"), "PIL.Image", "PIL.ImageDraw"]
 
 a = Analysis(
     ["../../src/proxy_leash/__main__.py"],

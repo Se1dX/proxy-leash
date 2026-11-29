@@ -27,6 +27,7 @@ from proxy_leash.core.orchestrator import ShieldOrchestrator
 from proxy_leash.core.watchdog import ProxyWatchdog
 from proxy_leash.platforms.factory import create_platform_bundle
 from proxy_leash.ui.gui_windows import run_windows_gui
+from proxy_leash.ui.tray import run_watchdog_with_tray
 from proxy_leash.ui.tui_linux import render_health_report, render_operation_report, run_tui
 
 if TYPE_CHECKING:
@@ -203,7 +204,7 @@ def run_cli(
     # Hidden internal modes
     if args.internal_watchdog:
         watchdog = ProxyWatchdog(config_manager, bundle.notifier, bundle.system)
-        return watchdog.run_forever()
+        return run_watchdog_with_tray(watchdog, bundle.system)
 
     if args.internal_apply_firewall:
         orchestrator.apply_firewall_from_config()

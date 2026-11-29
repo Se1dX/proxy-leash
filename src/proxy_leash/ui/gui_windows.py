@@ -277,7 +277,17 @@ def run_windows_gui(orchestrator: ShieldOrchestrator) -> int:
 
         threading.Thread(target=_worker, daemon=True).start()
 
+    def _require_admin_or_prompt() -> bool:
+        if is_admin:
+            return True
+        if messagebox.askyesno(APP_DISPLAY_NAME, _t("prompt_elevate_msg")) and _restart_elevated():
+            app.destroy()
+        return False
+
     def _on_install() -> None:
+        if not _require_admin_or_prompt():
+            return
+
         def _task() -> str:
             policy, allowed = parse_geo_policy_input(geo_combo.get())
             new_cfg = ShieldConfig(
@@ -317,6 +327,9 @@ def run_windows_gui(orchestrator: ShieldOrchestrator) -> int:
         _run_async("op_applying", _task)
 
     def _on_update() -> None:
+        if not _require_admin_or_prompt():
+            return
+
         def _task() -> str:
             rep = orchestrator.safe_update_apps(update_claude=True, update_vscode=False)
             lines = [f"=== {rep.summary} ==="]
@@ -345,6 +358,9 @@ def run_windows_gui(orchestrator: ShieldOrchestrator) -> int:
         _run_async("op_health", _task)
 
     def _on_toggle() -> None:
+        if not _require_admin_or_prompt():
+            return
+
         def _task() -> str:
             active = orchestrator.toggle_protection()
             label = _t("state_resumed" if active else "state_paused")
@@ -353,6 +369,8 @@ def run_windows_gui(orchestrator: ShieldOrchestrator) -> int:
         _run_async("op_toggle", _task)
 
     def _on_uninstall() -> None:
+        if not _require_admin_or_prompt():
+            return
         confirmed = messagebox.askyesno(
             _t("confirm_uninstall_title"),
             _t("confirm_uninstall_msg"),

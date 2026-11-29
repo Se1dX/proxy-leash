@@ -18,6 +18,7 @@ import psutil
 from proxy_leash.constants import APP_DISPLAY_NAME
 from proxy_leash.core.config import ConfigError, ConfigManager
 from proxy_leash.core.geoip import GeoIPChecker
+from proxy_leash.core.i18n import resolve_language, tr
 from proxy_leash.core.models import ShieldConfig, UnauthorizedAction
 from proxy_leash.core.proxy import is_port_open
 
@@ -301,6 +302,7 @@ class ProxyWatchdog:
         self._last_geo_check_at: float | None = None
         self._geo_valid: bool | None = None
         self._last_geo_reason: str = ""
+        self._last_country: str = ""
         self._last_proxy_open: bool = False
         self._last_alert_key: str = ""
         self._last_alert_at: float = 0.0
@@ -390,11 +392,11 @@ class ProxyWatchdog:
             )
             self._relaunch_callback(config)
         else:
+            lang = resolve_language(config.language)
             self._notify_once(
                 "unauthorized-block",
-                f"{APP_DISPLAY_NAME}: Direct Launch Blocked",
-                "Claude Desktop was launched without proxy protection and has been terminated. "
-                "Start your proxy client and use the protected Claude shortcut.",
+                tr("alert_direct_launch_title", lang),
+                tr("alert_direct_launch_msg", lang),
             )
 
         # Exclude children belonging to killed unauthorized roots from this tick
@@ -427,11 +429,12 @@ class ProxyWatchdog:
                     len(targets),
                 )
                 self._kill_targets(targets)
+                lang = resolve_language(config.language)
+                endpoint = f"{config.proxy.host}:{config.proxy.port}"
                 self._notify_once(
                     "proxy-down",
-                    f"{APP_DISPLAY_NAME}: Kill-Switch Triggered",
-                    f"Proxy tunnel {config.proxy.host}:{config.proxy.port} is unavailable. "
-                    "Protected Claude processes were terminated to prevent traffic leaks.",
+                    tr("alert_proxy_down_title", lang),
+                    tr("alert_proxy_down_msg", lang, endpoint=endpoint),
                 )
             return
 
@@ -470,6 +473,16 @@ class ProxyWatchdog:
                 f"{APP_DISPLAY_NAME}: Geo-Fencing Kill-Switch",
                 f"Protected Claude processes were terminated: {self._last_geo_reason}.",
             )
+
+    @property
+    def tray_state(self) -> tuple[str, str, str]:
+        """Return (status_color: 'green'|'yellow'|'red', country, lang) for tray icon."""
+        lang = resolve_language(self._config.language)
+        if not self._config.enabled:
+            return ("yellow", "", lang)
+        if not self._last_proxy_open or self._geo_valid is False:
+            return ("red", "", lang)
+        return ("green", self._last_country or self._config.geo_fencing.policy, lang)
 
     def stop(self) -> None:
         """Signal the watchdog main loop to terminate gracefully."""
