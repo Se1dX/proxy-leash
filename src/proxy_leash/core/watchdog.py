@@ -48,9 +48,15 @@ CLAUDE_HELPER_NAMES: frozenset[str] = frozenset(
     {
         "cowork",
         "cowork.exe",
+        "cowork-svc",
+        "cowork-svc.exe",
         "cowork-vm-service",
         "cowork-vm-service.exe",
         "claude-cowork",
+        "claude-ssh-broker",
+        "claude-ssh-broker.exe",
+        "claude-ssh-proxy",
+        "claude-ssh-proxy.exe",
     }
 )
 
