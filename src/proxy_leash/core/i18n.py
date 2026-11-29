@@ -181,7 +181,7 @@ def resolve_language(configured: str | None) -> str:
     return norm if norm in SUPPORTED_LANGUAGES else "en"
 
 
-def tr(key: str, lang: str = "en", **kwargs: object) -> str:
+def tr(key: str, lang: str = "en", /, **kwargs: object) -> str:
     """Translate a message key into the target language with safe fallback."""
     table = TRANSLATIONS.get(lang, TRANSLATIONS["en"])
     template = table.get(key, TRANSLATIONS["en"].get(key, key))

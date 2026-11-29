@@ -1,4 +1,4 @@
-"""Interactive Rich TUI wizard (5-item control panel) for Linux and terminal usage."""
+"""Interactive Rich TUI wizard (5-item control panel) with RU/EN support."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from proxy_leash import __version__
 from proxy_leash.constants import APP_DISPLAY_NAME, GEO_PRESET_BUNDLE
 from proxy_leash.core.config import ConfigError
 from proxy_leash.core.geoip import parse_geo_policy_input
+from proxy_leash.core.i18n import resolve_language, tr
 from proxy_leash.core.models import (
     GeoFencingConfig,
     ProxyConfig,
@@ -48,15 +49,20 @@ def render_operation_report(console: Console, report: OperationReport) -> None:
         console.print(f"[yellow]Warning:[/yellow] {warning}")
 
 
-def render_health_report(console: Console, health: HealthReport) -> None:
+def render_health_report(
+    console: Console,
+    health: HealthReport,
+    *,
+    lang: str | None = None,
+) -> None:
     """Display a comprehensive Health Check report."""
-    status_str = (
-        "[bold green]PROTECTED (OK)[/bold green]"
-        if health.overall_ok
-        else "[bold red]ATTENTION REQUIRED[/bold red]"
-    )
+    active_lang = resolve_language(lang if lang is not None else health.config.language)
     if not health.config.enabled:
-        status_str = "[bold yellow]PAUSED[/bold yellow]"
+        status_str = f"[bold yellow]{tr('state_paused', active_lang)}[/bold yellow]"
+    elif health.overall_ok:
+        status_str = f"[bold green]{tr('state_protected', active_lang)}[/bold green]"
+    else:
+        status_str = f"[bold red]{tr('state_attention', active_lang)}[/bold red]"
 
     summary = (
         f"State: {status_str}\n"
@@ -94,24 +100,26 @@ def render_health_report(console: Console, health: HealthReport) -> None:
         console.print("  [dim](none running)[/dim]")
 
 
-def _wizard_configure(console: Console, orchestrator: ShieldOrchestrator) -> None:
-    console.print("\n[bold cyan]=== 1. Install / Configure Protection ===[/bold cyan]")
+def _wizard_configure(console: Console, orchestrator: ShieldOrchestrator, lang: str) -> None:
+    console.print(f"\n[bold cyan]{tr('tui_step1_title', lang)}[/bold cyan]")
     env = orchestrator.inspect_environment()
     current = orchestrator.config_manager.load_or_default()
 
-    # Step 1: Target selection
-    console.print("\nSelect protection targets:")
-    console.print("  [1] Both Claude Desktop + VS Code Claude Code (recommended)")
-    console.print("  [2] Claude Desktop only")
-    console.print("  [3] VS Code Claude Code extension only")
-    target_choice = Prompt.ask("Target mode", choices=["1", "2", "3"], default="1")
+    console.print(f"\n{tr('tui_select_targets', lang)}")
+    console.print(tr("tui_target_1", lang))
+    console.print(tr("tui_target_2", lang))
+    console.print(tr("tui_target_3", lang))
+    target_choice = Prompt.ask(
+        tr("tui_prompt_target", lang),
+        choices=["1", "2", "3"],
+        default="1",
+    )
     targets = TargetsConfig(
         claude_desktop=target_choice in {"1", "2"},
         vscode_claude_code=target_choice in {"1", "3"},
         claude_cli=current.targets.claude_cli,
     )
 
-    # Step 2: Proxy configuration with Happ/v2ray auto-detection
     default_client = current.proxy.client
     default_proto = current.proxy.protocol.value
     default_host = current.proxy.host
@@ -119,24 +127,21 @@ def _wizard_configure(console: Console, orchestrator: ShieldOrchestrator) -> Non
 
     if env.best_proxy is not None:
         bp = env.best_proxy
+        url = f"{bp.protocol.value}://{bp.host}:{bp.port}"
         console.print(
-            f"\n[green]Auto-detected proxy:[/green] {bp.client} -> "
-            f"{bp.protocol.value}://{bp.host}:{bp.port} "
-            f"(running={bp.process_running}, auth={bp.requires_auth})"
+            f"\n[green]{tr('log_detected_proxy', lang, client=bp.client, url=url)}[/green]"
         )
         default_client = bp.client
         default_proto = bp.protocol.value
         default_host = bp.host
         default_port = bp.port
     else:
-        console.print(
-            "\n[yellow]No active Happ/v2ray proxy detected; using default 127.0.0.1:10809.[/yellow]"
-        )
+        console.print(f"\n[yellow]{tr('log_no_proxy', lang)}[/yellow]")
 
-    proxy_host = Prompt.ask("Proxy IP / host", default=default_host)
-    proxy_port = int(Prompt.ask("Proxy port", default=str(default_port)))
+    proxy_host = Prompt.ask(tr("tui_prompt_host", lang), default=default_host)
+    proxy_port = int(Prompt.ask(tr("tui_prompt_port", lang), default=str(default_port)))
     proxy_proto = Prompt.ask(
-        "Proxy protocol",
+        tr("tui_prompt_proto", lang),
         choices=["http", "https", "socks5", "socks5h"],
         default=default_proto,
     )
@@ -147,15 +152,11 @@ def _wizard_configure(console: Console, orchestrator: ShieldOrchestrator) -> Non
         port=proxy_port,
     )
 
-    # Step 3: Geo-Fencing policy
     bundle_str = ",".join(GEO_PRESET_BUNDLE)
-    console.print("\nGeo-Fencing exit-region policy:")
-    console.print("  - [bold]GB[/bold] (default, Europe/London)")
-    console.print("  - [bold]ANY[/bold] (any country outside blocked_countries)")
-    console.print(f"  - [bold]BUNDLE[/bold] ({bundle_str})")
-    console.print("  - Single code (US, DE, NL, PL, SE, FI, FR, CH) or comma-separated ISO codes")
+    console.print(f"\n{tr('log_bundle_hint', lang, bundle=bundle_str)}")
+    console.print("  GB | ANY | BUNDLE | US,DE,NL,PL,SE,FI,FR,CH")
     while True:
-        geo_raw = Prompt.ask("Allowed region policy", default=current.geo_fencing.policy)
+        geo_raw = Prompt.ask(tr("tui_prompt_geo", lang), default=current.geo_fencing.policy)
         try:
             policy, allowed = parse_geo_policy_input(geo_raw)
             break
@@ -170,27 +171,22 @@ def _wizard_configure(console: Console, orchestrator: ShieldOrchestrator) -> Non
         enforce_locale=current.geo_fencing.enforce_locale,
     )
 
-    # Step 4: Smart Claude Desktop dispatcher
     install_missing = False
     update_existing = False
     if targets.claude_desktop:
         cd = env.claude_desktop
         if cd.installed:
-            ver = cd.version or "unknown"
-            console.print(f"\n[green]Claude Desktop detected:[/green] version {ver}")
-            update_existing = Confirm.ask(
-                "Update Claude Desktop through proxy before applying protection?",
-                default=False,
-            )
+            status = f"v{cd.version or 'installed'}"
+            console.print(f"\n[green]{tr('log_detected_claude', lang, status=status)}[/green]")
+            update_existing = Confirm.ask(tr("tui_prompt_update_existing", lang), default=False)
         else:
-            console.print("\n[yellow]Claude Desktop is not installed on this machine.[/yellow]")
-            install_missing = Confirm.ask(
-                "Automatically install Claude Desktop strictly through proxy now?",
-                default=True,
-            )
+            status = tr("log_not_installed", lang)
+            console.print(f"\n[yellow]{tr('log_detected_claude', lang, status=status)}[/yellow]")
+            install_missing = Confirm.ask(tr("tui_prompt_install_missing", lang), default=True)
 
     new_cfg = ShieldConfig(
         enabled=True,
+        language=lang,
         targets=targets,
         proxy=proxy_cfg,
         geo_fencing=geo_cfg,
@@ -205,12 +201,12 @@ def _wizard_configure(console: Console, orchestrator: ShieldOrchestrator) -> Non
     render_operation_report(console, report)
 
 
-def _wizard_update(console: Console, orchestrator: ShieldOrchestrator) -> None:
-    console.print("\n[bold cyan]=== 2. Safe Update / Install via Proxy ===[/bold cyan]")
-    update_claude = Confirm.ask("Update/install Claude Desktop via proxy?", default=True)
-    update_vscode = Confirm.ask("Update VS Code via proxy?", default=False)
+def _wizard_update(console: Console, orchestrator: ShieldOrchestrator, lang: str) -> None:
+    console.print(f"\n[bold cyan]{tr('tui_step2_title', lang)}[/bold cyan]")
+    update_claude = Confirm.ask(tr("tui_prompt_update_claude", lang), default=True)
+    update_vscode = Confirm.ask(tr("tui_prompt_update_vscode", lang), default=False)
     if not update_claude and not update_vscode:
-        console.print("[yellow]Nothing selected.[/yellow]")
+        console.print(f"[yellow]{tr('tui_nothing_selected', lang)}[/yellow]")
         return
     report = orchestrator.safe_update_apps(
         update_claude=update_claude,
@@ -220,42 +216,57 @@ def _wizard_update(console: Console, orchestrator: ShieldOrchestrator) -> None:
 
 
 def run_tui(orchestrator: ShieldOrchestrator, *, console: Console | None = None) -> int:
-    """Run the interactive 5-item Rich TUI control panel."""
+    """Run the interactive bilingual Rich TUI control panel."""
     con = console if console is not None else Console()
-    con.print(
-        Panel.fit(
-            f"[bold cyan]{APP_DISPLAY_NAME} v{__version__}[/bold cyan]\n"
-            "Zero-Trust Proxy Enforcer | Kernel Kill-Switch | 24/7 Watchdog",
-            border_style="cyan",
-        )
-    )
+    cfg = orchestrator.config_manager.load_or_default()
+    lang = resolve_language(cfg.language)
 
     while True:
-        con.print("\n[bold]Main Menu:[/bold]")
-        con.print("  [1] Install / Change protection settings")
-        con.print("  [2] Safely update or install apps via proxy")
-        con.print("  [3] Diagnostics & Health Check")
-        con.print("  [4] Pause / Resume firewall protection")
-        con.print("  [5] Full uninstall & restore factory settings")
-        con.print("  [0] Exit")
+        con.print(
+            Panel.fit(
+                f"[bold cyan]{APP_DISPLAY_NAME} v{__version__}[/bold cyan]\n"
+                f"{tr('app_subtitle', lang)}",
+                border_style="cyan",
+            )
+        )
+        con.print(f"\n[bold]{tr('tui_menu_title', lang)}[/bold]")
+        con.print(tr("tui_opt_1", lang))
+        con.print(tr("tui_opt_2", lang))
+        con.print(tr("tui_opt_3", lang))
+        con.print(tr("tui_opt_4", lang))
+        con.print(tr("tui_opt_5", lang))
+        con.print(tr("tui_opt_lang", lang))
+        con.print(tr("tui_opt_0", lang))
 
-        choice = Prompt.ask("Select action", choices=["0", "1", "2", "3", "4", "5"], default="3")
+        choice = Prompt.ask(
+            tr("tui_select_action", lang),
+            choices=["0", "1", "2", "3", "4", "5", "l", "L"],
+            default="3",
+        ).lower()
+
         try:
             if choice == "0":
                 return 0
-            if choice == "1":
-                _wizard_configure(con, orchestrator)
+            if choice == "l":
+                lang = "en" if lang == "ru" else "ru"
+                if orchestrator.config_manager.exists():
+                    loaded = orchestrator.config_manager.load()
+                    loaded.language = lang
+                    orchestrator.config_manager.save(loaded)
+                con.print(f"[cyan]{tr('tui_lang_switched', lang, lang=lang.upper())}[/cyan]")
+            elif choice == "1":
+                _wizard_configure(con, orchestrator, lang)
             elif choice == "2":
-                _wizard_update(con, orchestrator)
+                _wizard_update(con, orchestrator, lang)
             elif choice == "3":
-                render_health_report(con, orchestrator.run_health_check())
+                render_health_report(con, orchestrator.run_health_check(), lang=lang)
             elif choice == "4":
                 new_state = orchestrator.toggle_protection()
-                label = "[green]RESUMED[/green]" if new_state else "[yellow]PAUSED[/yellow]"
-                con.print(f"Firewall protection is now {label}.")
-            elif choice == "5" and Confirm.ask(
-                "Remove all firewall rules, services, and restore backups?"
-            ):
+                key = "state_resumed" if new_state else "state_paused"
+                color = "green" if new_state else "yellow"
+                state_badge = f"[{color}]{tr(key, lang)}[/{color}]"
+                con.print(tr("tui_fw_now", lang, state=state_badge))
+            elif choice == "5" and Confirm.ask(tr("confirm_uninstall_msg", lang)):
                 render_operation_report(con, orchestrator.uninstall())
         except Exception as exc:
             con.print(f"[bold red]Error:[/bold red] {exc}")
