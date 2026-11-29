@@ -135,7 +135,6 @@ internal static class Program
         psi.FileName = args[0];
         psi.Arguments = argBuilder.ToString();
         psi.UseShellExecute = false;
-        psi.CreateNoWindow = true;
 
         using (Process child = Process.Start(psi))
         {
