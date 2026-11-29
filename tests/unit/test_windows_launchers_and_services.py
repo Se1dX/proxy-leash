@@ -109,3 +109,28 @@ def test_platform_factory_creates_linux_windows_and_macos_stub() -> None:
 
     with pytest.raises(NotImplementedError, match="macOS"):
         create_platform_bundle("darwin")
+
+
+def test_windows_package_manager_enables_winget_proxy_setting_before_upgrade() -> None:
+    from proxy_leash.platforms.windows.packages import WindowsPackageManager
+
+    calls: list[list[str]] = []
+
+    def _runner(
+        args: list[str],
+        _env: dict[str, str] | None,
+    ) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        # Return unsigned winget "no applicable update" code to verify it is treated as success
+        rc = 2316632107 if "upgrade" in args else 0
+        return subprocess.CompletedProcess(args, rc, "", "")
+
+    system = WindowsSystemContext()
+    discovery = WindowsAppDiscovery(system, drive_roots=[], skip_registry=True)
+    pm = WindowsPackageManager(discovery, runner=_runner, winget_bin="winget.exe")
+    pm.update_claude_desktop(ProxyConfig())
+
+    assert len(calls) == 2
+    assert calls[0] == ["winget.exe", "settings", "--enable", "ProxyCommandLineOptions"]
+    assert "upgrade" in calls[1]
+    assert "--proxy" in calls[1]

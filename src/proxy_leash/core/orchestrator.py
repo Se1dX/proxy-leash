@@ -190,6 +190,7 @@ class ShieldOrchestrator:
         checks: list[CheckResult] = []
         warnings: list[str] = []
 
+        self.platform.services.stop_watchdog()
         self.platform.system.ensure_self_installed()
 
         # Smart Claude Desktop availability dispatcher

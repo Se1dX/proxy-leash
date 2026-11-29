@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import ctypes
+import hashlib
 import logging
 import os
 import shutil
@@ -18,6 +19,23 @@ logger = logging.getLogger("proxy_leash.windows.system")
 CSIDL_DESKTOPDIRECTORY = 0x0010
 ERROR_ALREADY_EXISTS = 183
 MAX_PATH_BUF = 4096
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _files_identical(left: Path, right: Path) -> bool:
+    try:
+        if left.stat().st_size != right.stat().st_size:
+            return False
+        return _sha256_file(left) == _sha256_file(right)
+    except OSError:
+        return False
 
 
 class WindowsSystemContext(SystemContext):
@@ -67,14 +85,18 @@ class WindowsSystemContext(SystemContext):
         return self._install_dir / "proxy-leash.exe"
 
     def ensure_self_installed(self) -> Path:
-        """Install the frozen .exe into Program Files\\ProxyLeash when elevated."""
+        """Install the frozen .exe into Program Files\\ProxyLeash safely even if locked."""
         target = self.get_binary_install_path()
         is_frozen = bool(getattr(sys, "frozen", False))
         if not is_frozen:
             return target if target.exists() else Path(sys.executable)
 
         current = Path(sys.executable).resolve()
-        if target.exists() and current == target.resolve():
+        old_backup = target.with_name(f"{target.name}.old")
+        with contextlib.suppress(OSError):
+            old_backup.unlink(missing_ok=True)
+
+        if target.exists() and (current == target.resolve() or _files_identical(current, target)):
             return target
 
         if not self.is_elevated():
@@ -85,7 +107,14 @@ class WindowsSystemContext(SystemContext):
         tmp_path = target.with_name(f".{target.name}.tmp")
         try:
             shutil.copy2(current, tmp_path)
-            os.replace(tmp_path, target)
+            try:
+                os.replace(tmp_path, target)
+            except PermissionError:
+                # Windows permits renaming a running .exe even when overwriting is denied
+                with contextlib.suppress(OSError):
+                    old_backup.unlink(missing_ok=True)
+                os.replace(target, old_backup)
+                os.replace(tmp_path, target)
             logger.info("Installed binary to %s", target)
         except OSError:
             tmp_path.unlink(missing_ok=True)

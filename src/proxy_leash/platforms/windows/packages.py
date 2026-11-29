@@ -23,6 +23,18 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger("proxy_leash.windows.packages")
 
+# winget exit codes indicating package is already installed / no applicable update found
+# (signed int32 and unsigned uint32 forms of 0x8A15002B and 0x8A150014)
+WINGET_OK_CODES: frozenset[int] = frozenset(
+    {
+        0,
+        -1978335189,
+        2316632107,
+        -1978335212,
+        2316632084,
+    }
+)
+
 
 def _default_runner(
     cmd: list[str],
@@ -80,12 +92,26 @@ class WindowsPackageManager(PackageManager):
         env["HTTPS_PROXY"] = proxy.url
         return env
 
+    def ensure_proxy_cli_enabled(self) -> None:
+        """Enable winget --proxy CLI flag (required in winget v1.10+ on Windows 11)."""
+        winget = self._resolve_winget()
+        res = self._runner(
+            [winget, "settings", "--enable", "ProxyCommandLineOptions"],
+            None,
+        )
+        if res.returncode != 0:
+            logger.debug(
+                "winget settings --enable ProxyCommandLineOptions returned %d: %s",
+                res.returncode,
+                (res.stderr or res.stdout).strip(),
+            )
+
     def _run_winget(self, action: str, package_id: str, proxy: ProxyConfig) -> None:
+        self.ensure_proxy_cli_enabled()
         winget = self._resolve_winget()
         cmd = build_winget_proxy_command(winget, action, package_id, proxy)
         res = self._runner(cmd, self._proxy_env(proxy))
-        # winget exit code -1978335189 (0x8A15002B) indicates already up to date
-        if res.returncode not in {0, -1978335189}:
+        if res.returncode not in WINGET_OK_CODES:
             detail = (res.stderr or res.stdout).strip()
             raise RuntimeError(f"winget {action} {package_id} failed ({res.returncode}): {detail}")
 

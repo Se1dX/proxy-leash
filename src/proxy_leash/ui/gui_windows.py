@@ -44,6 +44,7 @@ def _restart_elevated() -> bool:
 def run_windows_gui(orchestrator: ShieldOrchestrator) -> int:
     """Launch the native Windows CustomTkinter control window."""
     ctk: Any = importlib.import_module("customtkinter")
+    tk: Any = importlib.import_module("tkinter")
     messagebox: Any = importlib.import_module("tkinter.messagebox")
 
     ctk.set_appearance_mode("System")
@@ -202,11 +203,59 @@ def run_windows_gui(orchestrator: ShieldOrchestrator) -> int:
         font=ctk.CTkFont(size=13, weight="bold"),
     )
     log_title.pack(side="left")
+
+    def _copy_all_log() -> None:
+        content = log_box.get("1.0", "end-1c")
+        app.clipboard_clear()
+        app.clipboard_append(content)
+        status_var.set(_t("log_copied"))
+
+    btn_copy_log = ctk.CTkButton(
+        log_header,
+        text=_t("btn_copy_log"),
+        width=120,
+        height=26,
+        command=_copy_all_log,
+    )
+    btn_copy_log.pack(side="right", padx=(8, 0))
+
     status_var = ctk.StringVar(value=_t("status_ready"))
     ctk.CTkLabel(log_header, textvariable=status_var, text_color="gray").pack(side="right")
 
     log_box = ctk.CTkTextbox(log_card, font=ctk.CTkFont(family="Consolas", size=12))
     log_box.pack(fill="both", expand=True, padx=12, pady=(4, 12))
+
+    def _copy_selection() -> str:
+        try:
+            selected = log_box.get("sel.first", "sel.last")
+        except Exception:
+            selected = log_box.get("1.0", "end-1c")
+        if selected:
+            app.clipboard_clear()
+            app.clipboard_append(selected)
+            status_var.set(_t("log_copied"))
+        return "break"
+
+    def _select_all_log() -> str:
+        log_box.tag_add("sel", "1.0", "end-1c")
+        return "break"
+
+    def _on_log_ctrl_key(event: Any) -> str | None:
+        # Handle physical keycodes so Ctrl+C (67) and Ctrl+A (65) work on RU & EN layouts
+        if event.keycode == 67:
+            return _copy_selection()
+        if event.keycode == 65:
+            return _select_all_log()
+        return None
+
+    def _show_log_context_menu(event: Any) -> None:
+        menu = tk.Menu(app, tearoff=0)
+        menu.add_command(label=_t("menu_copy"), command=_copy_selection)
+        menu.add_command(label=_t("menu_select_all"), command=_select_all_log)
+        menu.tk_popup(event.x_root, event.y_root)
+
+    log_box._textbox.bind("<Control-KeyPress>", _on_log_ctrl_key)
+    log_box._textbox.bind("<Button-3>", _show_log_context_menu)
 
     def _append_log(text: str) -> None:
         log_box.insert("end", text + "\n")
@@ -351,6 +400,7 @@ def run_windows_gui(orchestrator: ShieldOrchestrator) -> int:
         proxy_lbl.configure(text=_t("label_proxy"))
         region_lbl.configure(text=_t("label_region"))
         log_title.configure(text=_t("section_logs"))
+        btn_copy_log.configure(text=_t("btn_copy_log"))
         btn_install.configure(text=_t("btn_install"))
         btn_update.configure(text=_t("btn_update"))
         btn_health.configure(text=_t("btn_health"))
